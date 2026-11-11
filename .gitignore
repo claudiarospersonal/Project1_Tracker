@@ -1,3 +1,6 @@
 # Archivos personales de Claude Code (no se suben)
 CLAUDE.local.md
 .claude/
+
+# Entorno virtual
+.venv/
