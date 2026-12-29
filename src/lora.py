@@ -1,0 +1,75 @@
+"""Driver for the UART LoRa module (kit ERF-0032).
+
+Commands come from the DRF1278DM data sheet, not confirmed on this module.
+The module transmits whatever it does not recognise as a command, so it needs
+an antenna even to read its settings.
+"""
+
+import time
+
+from machine import UART
+
+READ, WRITE = 2, 1
+# 434.4 MHz in steps of 15625/256 Hz, SF12, transparent mode, 125 kHz
+RADIO = (434400000 * 256 // 15625 + 1).to_bytes(3, "big") + bytes([12, 0, 7])
+DBM_10 = 3
+
+
+def build_command(kind, data):
+    frame = b"\xaf\xaf\x00\x00\xaf\x80" + bytes([kind, len(data)]) + data
+    return frame + bytes([sum(frame) & 0xFF]) + b"\r\n"
+
+
+def parse_reply(raw, kind):
+    """Return the data in a reply, or None if there is no valid reply in raw."""
+    start = raw.find(b"\xaf\xaf\x00\x00\xaf\x00" + bytes([kind]))
+    if start < 0 or len(raw) < start + 8:
+        return None
+    reply = raw[start:]
+    end = 8 + reply[7]
+    if reply[end + 1 : end + 3] != b"\r\n":
+        return None
+    # The data sheet prints reply checksums 0x80 too high, so ignore that bit.
+    if (sum(reply[:end]) - reply[end]) & 0x7F:
+        return None
+    return reply[8:end]
+
+
+def command(uart, kind, data):
+    """Send a command and return the data in the reply, or None."""
+    uart.read()  # drop old input
+    uart.write(build_command(kind, data))
+    time.sleep(1)
+    raw = uart.read() or b""
+    reply = parse_reply(raw, kind)
+    if reply is None:
+        print("Unexpected reply:", raw)
+    return reply
+
+
+def read_settings(uart):
+    # Older firmware takes 2 data bytes in the read command, newer takes 14.
+    for size in (2, 14):
+        data = command(uart, READ, bytes(size))
+        if data and len(data) >= 12:
+            khz = (int.from_bytes(data[2:5], "big") * 15625 + 128000) // 256000
+            print(f"LoRa: {khz} kHz, SF{data[5]}, power code {data[11]}, baud code {data[0]}")
+            return data
+    raise RuntimeError("The LoRa did not return its settings")
+
+
+def wanted_settings(old):
+    """Change only the radio settings and the power."""
+    return old[:2] + RADIO + old[8:11] + bytes([DBM_10]) + old[12:]
+
+
+def connect():
+    """Return a UART to a LoRa confirmed at 434.4 MHz, SF12 and 10 dBm."""
+    uart = UART(1, 9600, tx=4, rx=3, timeout=100, timeout_char=100)
+    old = read_settings(uart)
+    new = wanted_settings(old)
+    if old != new:
+        command(uart, WRITE, new)
+        if read_settings(uart) != new:
+            raise RuntimeError("Settings not applied: it may still be at 20 dBm")
+    return uart

@@ -4,3 +4,7 @@ CLAUDE.local.md
 
 # Entorno virtual
 .venv/
+
+# Archivos que genera Python al ejecutar
+__pycache__/
+.pytest_cache/
