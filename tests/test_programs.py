@@ -30,6 +30,11 @@ def test_blink_runs_on_every_board(log):
     assert log == [("run", "COM3", "blink"), ("run", "COM4", "blink")]
 
 
+def test_check_lora_runs_on_every_board(log):
+    programs.check_lora(["COM3", "COM4"])
+    assert log == [("run", "COM3", "check"), ("run", "COM4", "check")]
+
+
 def test_ping_pong_starts_the_tracker_first_and_stops_both(log):
     programs.ping_pong(["COM3", "COM4"], "COM3", "COM4")
     assert log == [("start", "COM3", "tracker"), ("run", "COM4", "receiver")] + STOPPED

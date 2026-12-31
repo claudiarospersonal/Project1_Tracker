@@ -37,7 +37,8 @@ class FakeLoRa:
             return
         assert data[-3] == sum(data[:-3]) & 0xFF
         kind, size = data[6], len(self.settings)
-        if kind == 2 and data[7] != (14 if size == 14 else 2):
+        if data[7] != size:  # another firmware: not recognised, so transmitted
+            self.on_air.append(data)
             return
         if kind == 1 and self.obeys:
             self.settings = data[8:-3]
@@ -46,17 +47,28 @@ class FakeLoRa:
 
 
 class FakePin:
-    OUT = 1
+    IN, OUT, PULL_UP, PULL_DOWN = range(4)
     values = []
+    level = 1
 
-    def __init__(self, number, mode):
+    def __init__(self, number, mode=None, pull=None):
         FakePin.number = number
 
-    def value(self, value):
+    def value(self, value=None):
+        if value is None:
+            return FakePin.level
         FakePin.values.append(value)
 
 
-sys.modules["machine"] = types.SimpleNamespace(UART=FakeLoRa, Pin=FakePin)
+class FakeADC:
+    def __init__(self, pin):
+        pass
+
+    def read_uv(self):
+        return FakePin.level * 2_900_000
+
+
+sys.modules["machine"] = types.SimpleNamespace(UART=FakeLoRa, Pin=FakePin, ADC=FakeADC)
 
 
 @pytest.fixture(autouse=True)
@@ -75,4 +87,5 @@ def make_lora():
 @pytest.fixture
 def pin():
     FakePin.values = []
+    FakePin.level = 1
     return FakePin

@@ -42,7 +42,7 @@ def test_wanted_settings_changes_only_radio_and_power():
     new = lora.wanted_settings(old)
     assert new[2:5] == b"\x6c\x99\x9a"  # 434.4 MHz
     assert new[5:8] == bytes([12, 0, 7])  # SF12, transparent, 125 kHz
-    assert new[11] == 3  # 10 dBm
+    assert new[11] == 1  # 4 dBm
     assert new[:2] + new[8:11] + new[12:] == old[:2] + old[8:11] + old[12:]
 
 

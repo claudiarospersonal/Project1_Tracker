@@ -11,6 +11,12 @@ def blink(ports):
         boards.run(port, "blink")
 
 
+def check_lora(ports):
+    for port in ports:
+        print("Checking the LoRa of the board on", port)
+        boards.run(port, "check")
+
+
 def wait_until_listening(tracker):
     for line in tracker.stdout:
         print("tracker:", line, end="")

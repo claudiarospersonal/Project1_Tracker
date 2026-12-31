@@ -7,8 +7,9 @@ Two ESP32-C3 SuperMini boards with 433 MHz LoRa modules. The receiver sends
 |---|---|
 | `main.py` | The only file you run. Chooses the program and the ports |
 | `pc/boards.py` | Finds the boards and runs code on them over USB |
-| `pc/programs.py` | The programs `main.py` calls: `blink` and `ping_pong` |
+| `pc/programs.py` | The programs `main.py` calls: `blink`, `check_lora` and `ping_pong` |
 | `src/blink.py` | On the board: blinks the LED (does not use the LoRa) |
+| `src/check.py` | On the board: checks the LoRa power and wiring, sends nothing |
 | `src/lora.py` | On the board: everything that talks to the LoRa module |
 | `src/tracker.py` | On the board: answers `PONG` |
 | `src/receiver.py` | On the board: sends `PING` and prints the replies |
@@ -39,6 +40,8 @@ BOOT. Press RESET when flashing ends.
 
 ## 3. Blink test (no antenna needed)
 
+Set `PROGRAM = "blink"` at the top of `main.py` and run:
+
     python main.py
 
 It blinks the LED of every connected board and prints its port. With one board
@@ -55,11 +58,17 @@ Connect both boards to the computer and run:
 
     python main.py
 
-Each board first sets its LoRa to 434.4 MHz, SF12 and 10 dBm, then reads the
+Each board first sets its LoRa to 434.4 MHz, SF12 and 4 dBm, then reads the
 settings back. If they do not match, it stops before sending any message. The
 receiver then sends 10 pings.
 
 `main.py` stops both boards at the end. If you close it by force, unplug them.
+
+## If the LoRa does not answer
+
+Set `PROGRAM = "check-lora"` and run `main.py`. It sends nothing to the LoRa. It
+checks that the module has power, then waits for the text it prints when powered
+on, such as `9600 N 8 1 DRF1278X V2.7` (the last part is the firmware version).
 
 ## Tests
 

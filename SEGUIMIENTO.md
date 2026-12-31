@@ -15,3 +15,4 @@
 - `main.py` es el único archivo que se ejecuta, desde el ordenador. Arriba se eligen la prueba (`blink` o `ping-pong`) y los puertos. Probado con placas simuladas.
 - `main.py` solo llama a funciones: las del ordenador están en `pc/` y las de la placa en `src/`.
 - Tests unitarios de todas las funciones importantes en `tests/`. Se ejecutan con `python -m pytest`.
+- Primer ping-pong a 4 dBm (código 1), el nivel más bajo de la tabla de la ficha, porque los aparatos están cerca. Las antenas son cables de unos 17,3 cm.

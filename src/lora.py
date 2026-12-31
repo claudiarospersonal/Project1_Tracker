@@ -12,7 +12,7 @@ from machine import UART
 READ, WRITE = 2, 1
 # 434.4 MHz in steps of 15625/256 Hz, SF12, transparent mode, 125 kHz
 RADIO = (434400000 * 256 // 15625 + 1).to_bytes(3, "big") + bytes([12, 0, 7])
-DBM_10 = 3
+POWER = 1  # 4 dBm, the lowest level in the data sheet table (3 is 10 dBm, 7 is 20 dBm)
 
 
 def build_command(kind, data):
@@ -48,10 +48,10 @@ def command(uart, kind, data):
 
 
 def read_settings(uart):
-    # Older firmware takes 2 data bytes in the read command, newer takes 14.
-    for size in (2, 14):
+    # The size of the settings depends on the firmware: 2.7, 2.0 or older.
+    for size in (14, 13, 12):
         data = command(uart, READ, bytes(size))
-        if data and len(data) >= 12:
+        if data and len(data) == size:
             khz = (int.from_bytes(data[2:5], "big") * 15625 + 128000) // 256000
             print(f"LoRa: {khz} kHz, SF{data[5]}, power code {data[11]}, baud code {data[0]}")
             return data
@@ -60,11 +60,11 @@ def read_settings(uart):
 
 def wanted_settings(old):
     """Change only the radio settings and the power."""
-    return old[:2] + RADIO + old[8:11] + bytes([DBM_10]) + old[12:]
+    return old[:2] + RADIO + old[8:11] + bytes([POWER]) + old[12:]
 
 
 def connect():
-    """Return a UART to a LoRa confirmed at 434.4 MHz, SF12 and 10 dBm."""
+    """Return a UART to a LoRa confirmed at 434.4 MHz, SF12 and 4 dBm."""
     uart = UART(1, 9600, tx=4, rx=3, timeout=100, timeout_char=100)
     old = read_settings(uart)
     new = wanted_settings(old)
