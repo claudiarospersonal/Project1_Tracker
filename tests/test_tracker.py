@@ -16,21 +16,19 @@ def test_does_not_answer_anything_else(line):
     assert tracker.answer(line) is None
 
 
-def test_run_transmits_only_the_pong(make_lora, monkeypatch):
-    class Stop(Exception):
-        pass
-
+def test_run_answers_at_sf7_and_flashes(make_lora, monkeypatch, timers):
     uart = make_lora()
+    settings = []
     lines = iter([None, b"PING 1\n", b"noise\n"])
+    uart.readline = lambda: next(lines)
 
-    def readline():
-        try:
-            return next(lines)
-        except StopIteration:
-            raise Stop
+    def connect(spreading_factor):
+        settings.append(spreading_factor)
+        return uart
 
-    uart.readline = readline
-    monkeypatch.setattr(tracker.lora, "connect", lambda: uart)
-    with pytest.raises(Stop):
+    monkeypatch.setattr(tracker.lora, "connect", connect)
+    with pytest.raises(StopIteration):
         tracker.run()
+    assert settings == [7]
     assert uart.on_air == [b"PONG 1\n"]
+    assert timers[0].running

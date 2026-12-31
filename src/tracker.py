@@ -1,7 +1,8 @@
-"""Answer PONG to every PING, until the board is stopped."""
+"""Answer PONG to every PING and flash the LED, until the board is stopped."""
 
 import time
 
+import led
 import lora
 
 
@@ -14,15 +15,12 @@ def answer(line):
 
 
 def run():
-    serve(lora.connect(), 300)
-
-
-def serve(uart, delay_ms):
-    """Answer every PING after delay_ms, so the receiver can go back to listening."""
+    led.start_flashing()
+    uart = lora.connect(spreading_factor=7)
     print("Tracker listening")
+    # Prints nothing else: main.py reads this output only at the end, and it would fill up.
     while True:
         pong = answer(uart.readline() or b"")
         if pong:
-            time.sleep_ms(delay_ms)
+            time.sleep_ms(50)  # the receiver needs time to go back to listening
             uart.write(pong)
-            print("Sent", pong)

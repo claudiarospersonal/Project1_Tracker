@@ -1,103 +1,103 @@
 # Project1_Tracker
 
-Two ESP32-C3 SuperMini boards with 433 MHz LoRa modules. The receiver sends
-`PING` and the tracker answers `PONG`. The code is MicroPython.
+Find a lost object by radio, without GPS. The tracker goes on the object and you
+carry the receiver, which beeps faster as you get closer.
 
-**Before you run anything, install the packages in `requirements.txt`**
-([step 1](#1-install-the-tools)). Without them the programs and the tests fail
-with `No module named ...`.
+Each device is an ESP32-C3 SuperMini with a 433 MHz LoRa module. The code is
+MicroPython. For now, both devices run from a computer over USB.
+
+## How it works
+
+1. The receiver sends `PING` twice per second.
+2. The tracker answers `PONG`.
+3. The receiver reads the strength of that answer (RSSI) and takes the mean of the
+   last 4 readings, about 2 s.
+4. The stronger the signal, the shorter the time between beeps.
+
+| Mean RSSI | Time between beeps |
+|---|---|
+| -25 dBm or more | 0.1 s |
+| -60 dBm | 0.8 s |
+| -95 dBm or less | 1.5 s |
+| No answer to the last 4 pings | Silence |
+
+We measured -23 dBm at 0.32 m and -45 dBm at 1.30 m. The other limits are
+estimates. Walls and furniture reflect the signal, so the beeps tell you if you
+are getting closer, not the distance in metres. The
+[link test report](docs/lora_link_test_report.pdf) has the measurements.
+
+A button on the receiver controls the search: one click starts it and a double
+click stops it. The LED of each board flashes once per second while its program runs.
 
 ## What you need
 
 - 2 ESP32-C3 SuperMini boards
 - 2 ERF-0032 LoRa modules (433 MHz, UART), wired to the boards
 - 2 antennas for 433 MHz, one on each LoRa module
-- **2 USB data cables**, one for each board. The board end is USB-C. The other
-  end, USB-A or USB-C, depends on the ports of your computer. With a charge-only
-  cable the computer does not detect the board
+- 1 push button, 1 passive buzzer, 1 BC337 transistor, 1 diode (1N4148 or 1N4007) and 2 resistors
+  (100 ohm and 1 kohm), for the receiver
+- **2 USB data cables**, one for each board. The board end is USB-C. With a
+  charge-only cable the computer does not detect the board
 - A Windows computer with Python and two free USB ports
-
-| USB-C to USB-C | USB-A to USB-C |
-|---|---|
-| ![USB-C to USB-C cable](docs/images/cable_usb_c_to_usb_c.jpg) | ![USB-A to USB-C cable](docs/images/cable_usb_a_to_usb_c.jpg) |
-
-Each ESP32-C3 and its LoRa module sit on a breadboard. The antenna is a thin
-wire next to a wooden stick that keeps it straight. The tape holds the stick, not
-the wire. We measured the [reference values](#5-signal-strength) with this setup.
 
 | Large breadboard | Small breadboard |
 |---|---|
 | ![ESP32-C3, LoRa module and wire antenna on a large breadboard](docs/images/board_on_large_breadboard.jpg) | ![ESP32-C3, LoRa module and wire antenna on a small breadboard](docs/images/board_on_small_breadboard.jpg) |
 
-## Files
+*Both boards before adding the buzzer. The tape holds the stick, not the antenna
+wire: tape around the base of the antennas cost us about 70 dB.*
 
-| Path | Purpose |
+## Wire the LoRa modules
+
+The same on both boards:
+
+| LoRa | ESP32-C3 |
 |---|---|
-| `main.py` | The only file you run. Lists the programs and the ports |
-| `pc/menu.py` | The menu where you choose the program to run |
-| `pc/boards.py` | Finds the boards and runs code on them over USB |
-| `pc/programs.py` | The programs `main.py` calls: `blink`, `check_lora`, `ping_pong`, `measure_rssi` and `fast_rssi` |
-| `pc/reference.py` | The second menu of `reference-rssi`: PDF report or chart |
-| `pc/chart.py` | The reference RSSI values and the code that draws the chart |
-| `docs/lora_link_test_report.pdf` | Test report with the reference values, conditions and raw data |
-| `src/blink.py` | On the board: blinks the LED (does not use the LoRa) |
-| `src/check.py` | On the board: checks the LoRa power and wiring, sends nothing |
-| `src/lora.py` | On the board: everything that talks to the LoRa module |
-| `src/tracker.py` | On the board: answers `PONG` |
-| `src/receiver.py` | On the board: sends `PING` and prints the replies |
-| `src/rssi.py` | On the board: sends `PING` and prints the signal strength of the replies |
-| `src/fast_rssi.py`, `src/fast_tracker.py` | On the board: 2 `PING` per second for 10 s, and the mean signal strength |
-| `tests/` | Unit tests, one file per module |
+| RXD | Pin 4 |
+| TXD | Pin 3 |
+| VCC | 5V |
+| GND | G |
+| EN | G (low turns the module on) |
 
-Status: the five programs that use the boards work on the real hardware. The modules identify
-themselves as `YL_800T V3.8`. The command format comes from the data sheets of
-similar modules (DRF1278DM, RF1276).
+**Put the antenna on each LoRa module before it gets power**, and never connect
+5 V to its RXD, TXD or EN pins.
 
-## What each test checks
+## Wire the buzzer to the receiver
 
-This branch checks that every chip works before building the tracker. There are
-two kinds of test.
+The buzzer asks for more current than a pin can give, so the pin switches a
+transistor instead. Unplug the USB cable first.
 
-**Hardware tests** run on the real boards, from the menu of `main.py`. Each one
-depends on the previous one, so run them in this order:
-
-| Program | What it checks | Good result |
+| From | Through | To |
 |---|---|---|
-| `blink` | The ESP32-C3 runs our code and answers over USB | The LED blinks |
-| `check-lora` | The LoRa module has power and its TXD and RXD wires make contact | `OK` lines and the power-on message |
-| `ping-pong` | Both LoRa modules accept their settings, send and receive | 10 of 10 `PONG`, about 2.6 s each |
-| `rssi` | The module reports the strength of the signal it receives | 10 readings within 2 or 3 dB of each other |
-| `fast-rssi` | The same at SF7, with 20 pings in about 10 s | 20 of 20 `PONG` and a steady mean |
+| 5V pin | 100 ohm resistor | Buzzer + |
+| Buzzer - | | BC337 collector |
+| Pin 1 | 1 kohm resistor | BC337 base |
+| G pin | | BC337 emitter |
+| Buzzer + | Diode, stripe on this side | Buzzer - |
 
-**Unit tests** run on the computer with `python -m pytest`, without boards. They
-check each function of the code against a simulated LoRa module. They find
-mistakes in the code, but they cannot tell if a chip or a wire is broken.
+With the flat face of the BC337 towards you and its legs down, the legs are
+collector, base and emitter from left to right.
 
-## 1. Install the tools
+## Wire the button to the receiver
 
-Do this once on each computer, and again when `requirements.txt` changes. In
-PowerShell, from the project folder:
+Place the button across the channel in the middle of the breadboard, with two legs on
+each side. Connect one leg to pin 0 and the leg diagonal to it to the G pin. It needs
+no resistor, because the board has one inside.
+
+With all the legs on the same side of the channel, the two wires are always joined
+and the button does nothing.
+
+## Install
+
+In PowerShell, from the project folder:
 
     python -m venv .venv
     .venv\Scripts\Activate.ps1
     python -m pip install -r requirements.txt
 
-It installs:
-
-| Package | Used for |
-|---|---|
-| `esptool` | Flashing MicroPython on the boards |
-| `mpremote` | Running our code on the boards over USB |
-| `matplotlib` | Drawing the chart of `reference-rssi` |
-| `pytest` | Running the unit tests |
-
-In a new terminal, activate `.venv` again before you run `python main.py`.
-
-## 2. Flash MicroPython (once per board)
-
-Do this with the LoRa 5 V wires removed. Download
+Each board needs MicroPython once. With the LoRa 5 V wire removed, download
 [ESP32_GENERIC_C3-20260824-v1.29.0.bin](https://micropython.org/resources/firmware/ESP32_GENERIC_C3-20260824-v1.29.0.bin)
-into this folder. Connect one board and find its port:
+into this folder, connect one board and find its port:
 
     python -m mpremote connect list
 
@@ -109,111 +109,42 @@ Replace `COM3` with that port. The first command erases the board:
 If the board is not detected, hold BOOT, press and release RESET, then release
 BOOT. Press RESET when flashing ends.
 
-## 3. Blink test (no antenna needed)
+## Run
 
-Run this command, move with the up and down arrows and press Enter to run a
-program (Esc quits). The menu works on Windows only. For this test, choose `blink`:
+1. Set the port of each board at the top of `main.py`.
+2. Connect both boards, with their antennas.
+3. Activate `.venv` and run:
 
-    python main.py
+       python main.py
 
-It blinks the LED of every connected board and prints its port. With one board
-connected at a time, you learn which port belongs to which board.
+Both boards set their LoRa to 434.4 MHz, SF7 and 4 dBm, and stop if the module does
+not confirm it. When the terminal prints
+`Click the button to start`, click once. Click twice in less than 0.4 s to stop. The
+beeps end within about half a second. Press Ctrl+C to finish the program.
 
-## 4. Ping-pong
+You can change the tone and the volume with `TONE_HZ` and `VOLUME` in
+`src/beeper.py`, and the limits of the table at the top of `src/find.py`.
 
-**Both LoRa modules need an antenna before their 5 V wires are connected.** The
-module may start at 20 dBm, and it transmits any command it does not recognise.
-Keep the boards a couple of metres apart.
+**If something fails**, use the `hardware-tests` branch. It checks the LED, the
+wires, the radio link and the signal strength one by one.
 
-At the top of `main.py`, set the port of each board. Connect both boards to the
-computer, run `python main.py` and choose `ping-pong`.
+## Files
 
-Each board first sets its LoRa to 434.4 MHz, SF12 and 4 dBm, then reads the
-settings back. If they do not match, it stops before sending any message. The
-receiver then sends 10 pings.
-
-`main.py` stops both boards at the end. If you close it by force, unplug them.
-
-## 5. Signal strength
-
-Run `main.py` and choose `rssi`, with the same setup as the ping-pong.
-It prints the RSSI of each `PONG` in dBm. Repeat it at several distances: the
-number should fall as you move the boards apart.
-
-RSSI is negative: -20 dBm is a strong signal and -50 dBm a weaker one. With
-nothing around, the signal loses 6 dB each time the distance doubles:
-
-    RSSI(d) = RSSI(d0) - 20 * log10(d / d0)
-
-The expected values start from our own `fast-rssi` reading at 0.32 m. They hold
-only for these antennas (17.3 cm wires) at power code 1:
-
-| Distance | Expected in free space | Measured (mean of 20) | Lowest to highest |
-|---|---|---|---|
-| 0.32 m | reference | -23.1 dBm | -26 to -22 |
-| 0.60 m | -28.6 dBm | -26.0 dBm | -28 to -25 |
-| 0.90 m | -32.1 dBm | -34.8 dBm | -36 to -32 |
-| 1.10 m | -33.8 dBm | -43.4 dBm | -44 to -42 |
-| 1.30 m | -35.3 dBm | -44.7 dBm | -47 to -44 |
-| 2 m | -39 dBm | not measured | |
-| 5 m | -47 dBm | not measured | |
-
-All 100 pings got an answer.
-
-Choose `reference-rssi` to see these values. It needs no boards. A second menu
-gives you two options:
-
-- `report` opens the [test report](docs/lora_link_test_report.pdf) (PDF).
-- `chart` plots this table in a window and saves it as `rssi_vs_distance.png`.
-
-When you measure a new reference, change `REFERENCE` in `pc/chart.py` and
-replace the PDF.
-
-Floors, walls and furniture reflect the signal. The reflections add to the
-direct signal or cancel it, so a reading can be up to about 6 dB above the table
-or 20 dB or more below it. Reflections may explain the readings at 1.10 m
-and 1.30 m, about 9.5 dB below the table, but we have not confirmed it. For this reason one reading does not give a distance in
-metres.
-
-More pings at one spot reduce the random noise, but not the effect of the
-reflections, which stays the same while nothing moves. To reduce that too,
-average readings from several spots about 10 cm apart, over at least 35 cm
-(half a wavelength).
-
-To measure, choose `fast-rssi`. It sends 2 pings per second for 10 s and prints
-the mean, the lowest and the highest reading. It uses SF7 instead of SF12: a
-message takes about 40 ms on air instead of 1 s, but the range is shorter. It
-never sends faster, to stay under the 10 % duty cycle of the band. The next
-`ping-pong` or `rssi` sets the modules back to SF12.
-
-If all the readings are tens of dB below the table, check the antennas first.
-Duct tape around their base cost us about 70 dB.
-
-## 6. Check a new chip
-
-Test one new board at a time, together with a board that is known to work.
-Then, if something fails, the new board or its wiring is the first suspect.
-
-1. Run `blink`, `check-lora` and `ping-pong`, in that order.
-2. Place the antennas 32 cm apart, flat and parallel as in the photo below. Use
-   the same antennas and the same place as the reference reading.
-3. Run `fast-rssi` and compare the mean with the reference reading, -23.1 dBm.
-
-If the mean is far below the reference, swap the antennas between the boards and
-repeat. If the problem follows the antenna, the chip is fine.
-
-![Two boards on breadboards with their antennas parallel, next to a tape measure](docs/images/boards_32_cm_apart.jpg)
-
-*The two boards with the antennas about 32 cm apart.*
-
-## If the LoRa does not answer
-
-Run `main.py` and choose `check-lora`. It sends nothing to the LoRa. It
-checks that the module has power, then waits for the text it prints when powered
-on, such as `9600 N 8 1 YL_800T V3.8` (the last part is the firmware version).
+| Path | Purpose |
+|---|---|
+| `main.py` | The only file you run. Sets the ports and starts the search |
+| `pc/programs.py` | Starts both boards and stops them at the end |
+| `pc/boards.py` | Finds the boards and runs code on them over USB |
+| `src/find.py` | On the receiver: sends `PING` and turns the RSSI into beeps |
+| `src/tracker.py` | On the tracker: answers `PONG` |
+| `src/beeper.py` | On the receiver: repeats the beep while the radio works |
+| `src/button.py` | On the receiver: reads the clicks |
+| `src/led.py` | On both boards: flashes the LED |
+| `src/lora.py` | On both boards: everything that talks to the LoRa module |
+| `tests/` | Unit tests, one file per module |
 
 ## Tests
 
-They need no boards or antennas:
+They run on the computer against a simulated board, without hardware:
 
     python -m pytest

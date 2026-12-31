@@ -53,7 +53,7 @@ class FakeLoRa:
 
 
 class FakePin:
-    IN, OUT, PULL_UP, PULL_DOWN = range(4)
+    IN, OUT, PULL_UP = range(3)
     values = []
     level = 1
 
@@ -66,15 +66,38 @@ class FakePin:
         FakePin.values.append(value)
 
 
-class FakeADC:
-    def __init__(self, pin):
-        pass
+class FakePWM:
+    tones = []
+    playing = False
 
-    def read_uv(self):
-        return FakePin.level * 2_900_000
+    def __init__(self, pin, freq, duty_u16):
+        FakePWM.tones.append(freq)
+        FakePWM.playing = duty_u16 > 0
+
+    def duty_u16(self, duty):
+        FakePWM.playing = duty > 0
+
+    def deinit(self):
+        FakePWM.playing = False
 
 
-sys.modules["machine"] = types.SimpleNamespace(UART=FakeLoRa, Pin=FakePin, ADC=FakeADC)
+class FakeTimer:
+    PERIODIC = 1
+    created = {}
+
+    def __init__(self, number):
+        FakeTimer.created[number] = self
+
+    def init(self, period, mode, callback):
+        self.period, self.callback, self.running = period, callback, True
+
+    def deinit(self):
+        self.running = False
+
+
+sys.modules["machine"] = types.SimpleNamespace(
+    UART=FakeLoRa, Pin=FakePin, PWM=FakePWM, Timer=FakeTimer
+)
 
 
 @pytest.fixture(autouse=True)
@@ -95,3 +118,17 @@ def pin():
     FakePin.values = []
     FakePin.level = 1
     return FakePin
+
+
+@pytest.fixture
+def pwm():
+    FakePWM.tones = []
+    FakePWM.playing = False
+    return FakePWM
+
+
+@pytest.fixture
+def timers():
+    """The timers created by the test, by number."""
+    FakeTimer.created = {}
+    return FakeTimer.created

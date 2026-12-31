@@ -22,7 +22,7 @@ def test_find_boards_exits_without_boards(monkeypatch):
 
 
 def test_call_runs_the_module_from_src():
-    command = boards.call("COM5", "blink")
+    command = boards.call("COM5", "find")
     assert command[1:5] == ["-m", "mpremote", "connect", "COM5"]
-    assert command[-1] == "import blink; blink.run()"
-    assert (boards.SRC / "blink.py").exists()
+    assert command[-1] == "import find; find.run()"
+    assert (boards.SRC / "find.py").exists()

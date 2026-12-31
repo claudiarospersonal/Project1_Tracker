@@ -1,5 +1,4 @@
 # Dependencias del proyecto. Instalar con: pip install -r requirements.txt
 esptool>=5
-matplotlib>=3.8
 mpremote>=1.29
 pytest>=8
