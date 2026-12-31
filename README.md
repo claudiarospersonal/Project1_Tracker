@@ -12,9 +12,22 @@ with `No module named ...`.
 - 2 ESP32-C3 SuperMini boards
 - 2 ERF-0032 LoRa modules (433 MHz, UART), wired to the boards
 - 2 antennas for 433 MHz, one on each LoRa module
-- **2 USB-C data cables**, one for each board. With a charge-only cable the
-  computer does not detect the board
+- **2 USB data cables**, one for each board. The board end is USB-C. The other
+  end, USB-A or USB-C, depends on the ports of your computer. With a charge-only
+  cable the computer does not detect the board
 - A Windows computer with Python and two free USB ports
+
+| USB-C to USB-C | USB-A to USB-C |
+|---|---|
+| ![USB-C to USB-C cable](docs/images/cable_usb_c_to_usb_c.jpg) | ![USB-A to USB-C cable](docs/images/cable_usb_a_to_usb_c.jpg) |
+
+Each ESP32-C3 and its LoRa module sit on a breadboard. The antenna is a thin
+wire next to a wooden stick that keeps it straight. The tape holds the stick, not
+the wire. We measured the [reference values](#5-signal-strength) with this setup.
+
+| Large breadboard | Small breadboard |
+|---|---|
+| ![ESP32-C3, LoRa module and wire antenna on a large breadboard](docs/images/board_on_large_breadboard.jpg) | ![ESP32-C3, LoRa module and wire antenna on a small breadboard](docs/images/board_on_small_breadboard.jpg) |
 
 ## Files
 
@@ -182,12 +195,16 @@ Test one new board at a time, together with a board that is known to work.
 Then, if something fails, the new board or its wiring is the first suspect.
 
 1. Run `blink`, `check-lora` and `ping-pong`, in that order.
-2. Place the antennas 32 cm apart, upright and parallel, with the same antennas
-   and in the same place as the reference reading.
+2. Place the antennas 32 cm apart, flat and parallel as in the photo below. Use
+   the same antennas and the same place as the reference reading.
 3. Run `fast-rssi` and compare the mean with the reference reading, -23.1 dBm.
 
 If the mean is far below the reference, swap the antennas between the boards and
 repeat. If the problem follows the antenna, the chip is fine.
+
+![Two boards on breadboards with their antennas parallel, next to a tape measure](docs/images/boards_32_cm_apart.jpg)
+
+*The two boards with the antennas about 32 cm apart.*
 
 ## If the LoRa does not answer
 
