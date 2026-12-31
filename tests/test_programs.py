@@ -40,6 +40,16 @@ def test_ping_pong_starts_the_tracker_first_and_stops_both(log):
     assert log == [("start", "COM3", "tracker"), ("run", "COM4", "receiver")] + STOPPED
 
 
+def test_measure_rssi_runs_on_the_receiver(log):
+    programs.measure_rssi(["COM3", "COM4"], "COM3", "COM4")
+    assert log == [("start", "COM3", "tracker"), ("run", "COM4", "rssi")] + STOPPED
+
+
+def test_fast_rssi_uses_the_fast_tracker(log):
+    programs.fast_rssi(["COM3", "COM4"], "COM3", "COM4")
+    assert log == [("start", "COM3", "fast_tracker"), ("run", "COM4", "fast_rssi")] + STOPPED
+
+
 def test_ping_pong_needs_both_boards(log):
     with pytest.raises(SystemExit, match="COM4"):
         programs.ping_pong(["COM3"], "COM3", "COM4")

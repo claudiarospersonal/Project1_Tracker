@@ -10,6 +10,8 @@ import pytest
 class FakeLoRa:
     """A UART with a LoRa module on the other end."""
 
+    rssi = 100  # -64 dBm
+
     def __init__(self, *args, size=14, obeys=True, **kwargs):
         self.settings = bytes([4, 0, 0x6C, 0x80, 0, 11, 0, 7, 0, 0, 0, 7, 0, 0][:size])
         self.obeys = obeys
@@ -36,6 +38,10 @@ class FakeLoRa:
             self.on_air.append(data)
             return
         assert data[-3] == sum(data[:-3]) & 0xFF
+        if data[6] == 6:
+            reply = b"\xaf\xaf\x00\x00\xaf\x00\x06\x02" + bytes([self.rssi, 0])
+            self.incoming = reply + bytes([sum(reply) & 0xFF]) + b"\r\n"
+            return
         kind, size = data[6], len(self.settings)
         if data[7] != size:  # another firmware: not recognised, so transmitted
             self.on_air.append(data)

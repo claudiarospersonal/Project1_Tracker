@@ -9,9 +9,8 @@ import time
 
 from machine import UART
 
-READ, WRITE = 2, 1
-# 434.4 MHz in steps of 15625/256 Hz, SF12, transparent mode, 125 kHz
-RADIO = (434400000 * 256 // 15625 + 1).to_bytes(3, "big") + bytes([12, 0, 7])
+READ, WRITE, RSSI = 2, 1, 6
+FREQUENCY = (434400000 * 256 // 15625 + 1).to_bytes(3, "big")  # 434.4 MHz in steps of 15625/256 Hz
 POWER = 1  # 4 dBm, the lowest level in the data sheet table (3 is 10 dBm, 7 is 20 dBm)
 
 
@@ -58,16 +57,40 @@ def read_settings(uart):
     raise RuntimeError("The LoRa did not return its settings")
 
 
-def wanted_settings(old):
+def read_rssi(uart):
+    """Return the dBm of the last message received, or None.
+
+    The command comes from the RF1276 guide and a YL-800T library.
+    """
+    while uart.any():
+        uart.read(uart.any())  # drop old input
+    uart.write(build_command(RSSI, bytes(2)))
+    raw = b""
+    data = None
+    for _ in range(100):  # wait up to 1 s, but stop as soon as the reply is complete
+        time.sleep_ms(10)
+        # A plain read() would wait for the long timeout that the receiver sets.
+        raw += uart.read(uart.any()) or b""
+        data = parse_reply(raw, RSSI)
+        if data:
+            break
+    if not data:
+        print("Unexpected RSSI reply:", raw)
+        return None
+    return data[0] - 164
+
+
+def wanted_settings(old, spreading_factor=12):
     """Change only the radio settings and the power."""
-    return old[:2] + RADIO + old[8:11] + bytes([POWER]) + old[12:]
+    radio = FREQUENCY + bytes([spreading_factor, 0, 7])  # transparent mode, 125 kHz
+    return old[:2] + radio + old[8:11] + bytes([POWER]) + old[12:]
 
 
-def connect():
-    """Return a UART to a LoRa confirmed at 434.4 MHz, SF12 and 4 dBm."""
+def connect(spreading_factor=12):
+    """Return a UART to a LoRa confirmed at 434.4 MHz and 4 dBm."""
     uart = UART(1, 9600, tx=4, rx=3, timeout=100, timeout_char=100)
     old = read_settings(uart)
-    new = wanted_settings(old)
+    new = wanted_settings(old, spreading_factor)
     if old != new:
         command(uart, WRITE, new)
         if read_settings(uart) != new:

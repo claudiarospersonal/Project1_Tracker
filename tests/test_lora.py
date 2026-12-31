@@ -37,6 +37,24 @@ def test_read_settings_works_with_every_firmware(make_lora, size):
     assert lora.read_settings(uart) == uart.settings
 
 
+def test_read_rssi_returns_dbm_without_transmitting(make_lora):
+    uart = make_lora()
+    uart.incoming = b"old input"
+    assert lora.read_rssi(uart) == -64
+    assert uart.on_air == []
+
+
+def test_rssi_command_matches_the_guide():
+    expected = bytes.fromhex("afaf0000af8006020000950d0a")
+    assert lora.build_command(lora.RSSI, bytes(2)) == expected
+
+
+def test_read_rssi_returns_none_if_the_module_is_silent(make_lora, monkeypatch):
+    uart = make_lora()
+    monkeypatch.setattr(uart, "write", lambda data: None)
+    assert lora.read_rssi(uart) is None
+
+
 def test_wanted_settings_changes_only_radio_and_power():
     old = bytes(range(100, 114))
     new = lora.wanted_settings(old)
@@ -50,6 +68,10 @@ def test_connect_configures_without_transmitting():
     uart = lora.connect()
     assert uart.settings == lora.wanted_settings(uart.settings)
     assert uart.on_air == []
+
+
+def test_connect_changes_the_spreading_factor():
+    assert lora.connect(spreading_factor=7).settings[5] == 7
 
 
 def test_connect_refuses_if_the_power_is_not_confirmed(make_lora, monkeypatch):

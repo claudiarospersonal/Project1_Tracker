@@ -14,11 +14,15 @@ def answer(line):
 
 
 def run():
-    uart = lora.connect()
+    serve(lora.connect(), 300)
+
+
+def serve(uart, delay_ms):
+    """Answer every PING after delay_ms, so the receiver can go back to listening."""
     print("Tracker listening")
     while True:
         pong = answer(uart.readline() or b"")
         if pong:
-            time.sleep_ms(300)  # let the receiver go back to listening
+            time.sleep_ms(delay_ms)
             uart.write(pong)
             print("Sent", pong)
