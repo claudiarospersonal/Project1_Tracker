@@ -7,6 +7,17 @@ Two ESP32-C3 SuperMini boards with 433 MHz LoRa modules. The receiver sends
 ([step 1](#1-install-the-tools)). Without them the programs and the tests fail
 with `No module named ...`.
 
+## What you need
+
+- 2 ESP32-C3 SuperMini boards
+- 2 ERF-0032 LoRa modules (433 MHz, UART), wired to the boards
+- 2 antennas for 433 MHz, one on each LoRa module
+- **2 USB-C data cables**, one for each board. With a charge-only cable the
+  computer does not detect the board
+- A Windows computer with Python and two free USB ports
+
+## Files
+
 | Path | Purpose |
 |---|---|
 | `main.py` | The only file you run. Lists the programs and the ports |
