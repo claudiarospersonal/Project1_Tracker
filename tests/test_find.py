@@ -68,7 +68,7 @@ def test_search_goes_silent_and_ends_when_turned_off(monkeypatch, capsys):
 
     monkeypatch.setattr(find, "ping_rssi", ping_rssi)
     find.search(None, beeper, button)
-    assert intervals == [None, 100, 100, 100, 100, None]
+    assert intervals == [1500, 100, 100, 100, 100, None]
     assert beeper.interval_ms is None
     assert capsys.readouterr().out.count("No signal") == 1
 

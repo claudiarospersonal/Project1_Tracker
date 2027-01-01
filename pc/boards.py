@@ -1,4 +1,4 @@
-"""Find the ESP32-C3 boards and run functions of src/ on them over USB."""
+"""Find the ESP32-C3 boards and save the code of src/ on them over USB."""
 
 import subprocess
 import sys
@@ -23,22 +23,13 @@ def mpremote(port, *args):
     return [sys.executable, "-m", "mpremote", "connect", port, *args]
 
 
-def call(port, module):
-    """Return the command that runs module.run() on a board."""
-    return mpremote(port, "mount", str(SRC), "exec", f"import {module}; {module}.run()")
+def install_command(port, module):
+    """Return the command that saves src/ on a board and makes it run a module at power-on."""
+    files = [str(path) for path in sorted(SRC.glob("*.py"))]
+    startup = f"import autostart, {module}; autostart.run({module})"
+    save = f"with open('main.py', 'w') as file: file.write('{startup}')"
+    return mpremote(port, "cp", *files, ":", "+", "exec", save, "+", "reset")
 
 
-def run(port, module):
-    subprocess.run(call(port, module), check=True)
-
-
-def start(port, module):
-    """Like run(), but do not wait for it to end."""
-    return subprocess.Popen(
-        call(port, module), stdout=subprocess.PIPE, text=True, errors="replace"
-    )
-
-
-def stop(port):
-    # Closing mpremote does not stop a board, a soft reset does.
-    subprocess.run(mpremote(port, "soft-reset"))
+def install(port, module):
+    subprocess.run(install_command(port, module), check=True)

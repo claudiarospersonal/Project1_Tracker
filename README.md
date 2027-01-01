@@ -4,7 +4,8 @@ Find a lost object by radio, without GPS. The tracker goes on the object and you
 carry the receiver, which beeps faster as you get closer.
 
 Each device is an ESP32-C3 SuperMini with a 433 MHz LoRa module. The code is
-MicroPython. For now, both devices run from a computer over USB.
+MicroPython. A computer installs the programs once. After that, each device only needs
+USB power.
 
 ## How it works
 
@@ -27,7 +28,7 @@ are getting closer, not the distance in metres. The
 [link test report](docs/lora_link_test_report.pdf) has the measurements.
 
 A button on the receiver controls the search: one click starts it and a double
-click stops it. The LED of each board flashes once per second while its program runs.
+click stops it. The LED of each board flashes once per second when its LoRa is ready.
 
 ## What you need
 
@@ -109,7 +110,9 @@ Replace `COM3` with that port. The first command erases the board:
 If the board is not detected, hold BOOT, press and release RESET, then release
 BOOT. Press RESET when flashing ends.
 
-## Run
+## Put the programs on the boards
+
+Do this once, and again after any change in `src/`:
 
 1. Set the port of each board at the top of `main.py`.
 2. Connect both boards, with their antennas.
@@ -117,13 +120,24 @@ BOOT. Press RESET when flashing ends.
 
        python main.py
 
-Both boards set their LoRa to 434.4 MHz, SF7 and 4 dBm, and stop if the module does
-not confirm it. When the terminal prints
-`Click the button to start`, click once. Click twice in less than 0.4 s to stop. The
-beeps end within about half a second. Press Ctrl+C to finish the program.
+From then on, each board starts its program when it gets power.
+
+## Use it
+
+1. Power each board from any USB source, such as a power bank. **Check the antennas
+   first.** Some power banks switch off when a device uses little current.
+2. Wait about 10 s, until the LED of each board flashes once per second. Each board
+   sets its LoRa to 434.4 MHz, SF7 and 4 dBm. If the module does not confirm it, the
+   board starts again and the LED does not flash.
+3. Click the button. One beep confirms the click, and the search starts.
+4. Click twice in less than 0.4 s to stop. The beeps end within about half a second.
+
+To see the RSSI on the computer, run `python -m mpremote connect COM7` with the port
+of the receiver. Press Ctrl+] to leave.
 
 You can change the tone and the volume with `TONE_HZ` and `VOLUME` in
-`src/beeper.py`, and the limits of the table at the top of `src/find.py`.
+`src/beeper.py`, and the limits of the table at the top of `src/find.py`. Then run
+`main.py` again.
 
 **If something fails**, use the `hardware-tests` branch. It checks the LED, the
 wires, the radio link and the signal strength one by one.
@@ -132,14 +146,15 @@ wires, the radio link and the signal strength one by one.
 
 | Path | Purpose |
 |---|---|
-| `main.py` | The only file you run. Sets the ports and starts the search |
-| `pc/programs.py` | Starts both boards and stops them at the end |
-| `pc/boards.py` | Finds the boards and runs code on them over USB |
+| `main.py` | The only file you run. Sets the ports and installs the programs |
+| `pc/programs.py` | Installs the right program on each board |
+| `pc/boards.py` | Finds the boards and copies the code to them over USB |
 | `src/find.py` | On the receiver: sends `PING` and turns the RSSI into beeps |
 | `src/tracker.py` | On the tracker: answers `PONG` |
 | `src/beeper.py` | On the receiver: repeats the beep while the radio works |
 | `src/button.py` | On the receiver: reads the clicks |
 | `src/led.py` | On both boards: flashes the LED |
+| `src/autostart.py` | On both boards: runs the program at power-on and restarts it after an error |
 | `src/lora.py` | On both boards: everything that talks to the LoRa module |
 | `tests/` | Unit tests, one file per module |
 

@@ -48,6 +48,7 @@ def ping_rssi(uart, n):
 
 def search(uart, beeper, button):
     """Beep until the button turns the search off."""
+    beeper.interval_ms = SLOWEST_MS  # beep now, to confirm the click
     readings = []
     n = 0
     while button.on:
@@ -66,8 +67,8 @@ def search(uart, beeper, button):
 
 
 def run():
-    led.start_flashing()
     uart = lora.connect(spreading_factor=7)
+    led.start_flashing()  # the LoRa is ready
     beeper = Beeper()
     button = Button()
     try:

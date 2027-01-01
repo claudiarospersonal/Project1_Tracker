@@ -1,4 +1,5 @@
 import types
+from pathlib import Path
 
 import pytest
 
@@ -21,8 +22,17 @@ def test_find_boards_exits_without_boards(monkeypatch):
         boards.find_boards()
 
 
-def test_call_runs_the_module_from_src():
-    command = boards.call("COM5", "find")
+def test_install_copies_the_code_and_starts_the_module():
+    command = boards.install_command("COM5", "find")
     assert command[1:5] == ["-m", "mpremote", "connect", "COM5"]
-    assert command[-1] == "import find; find.run()"
-    assert (boards.SRC / "find.py").exists()
+    copied = command[command.index("cp") + 1 : command.index(":")]
+    assert {"autostart.py", "find.py", "lora.py"} <= {Path(path).name for path in copied}
+    assert command[-1] == "reset"
+
+
+def test_install_writes_a_valid_startup_file(tmp_path, monkeypatch):
+    command = boards.install_command("COM5", "find")
+    monkeypatch.chdir(tmp_path)
+    exec(command[command.index("exec") + 1])
+    startup = (tmp_path / "main.py").read_text()
+    assert startup == "import autostart, find; autostart.run(find)"

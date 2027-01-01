@@ -15,10 +15,9 @@ def answer(line):
 
 
 def run():
-    led.start_flashing()
     uart = lora.connect(spreading_factor=7)
+    led.start_flashing()  # the LoRa is ready
     print("Tracker listening")
-    # Prints nothing else: main.py reads this output only at the end, and it would fill up.
     while True:
         pong = answer(uart.readline() or b"")
         if pong:
