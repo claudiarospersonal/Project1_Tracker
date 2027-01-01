@@ -56,13 +56,15 @@ def test_ping_rssi_gives_up_without_its_pong(make_lora, clock, reply):
 
 
 def test_search_goes_silent_and_ends_when_turned_off(monkeypatch, capsys):
-    button = types.SimpleNamespace(on=True)
+    button = types.SimpleNamespace(on=True, muted=False)
     beeper = types.SimpleNamespace(interval_ms=None)
     results = iter([-25, None, None, None, None, -25])
     intervals = []
+    shown = []
 
     def ping_rssi(uart, n):
         intervals.append(beeper.interval_ms)
+        shown.append(dict(find.web.status))
         button.on = n < 6
         return next(results)
 
@@ -70,7 +72,25 @@ def test_search_goes_silent_and_ends_when_turned_off(monkeypatch, capsys):
     find.search(None, beeper, button)
     assert intervals == [1500, 100, 100, 100, 100, None]
     assert beeper.interval_ms is None
+    assert [status["dbm"] for status in shown] == [None, -25, -25, -25, -25, None]
+    assert all(status["searching"] for status in shown)
+    assert find.web.status == {"searching": False, "dbm": None}
     assert capsys.readouterr().out.count("No signal") == 1
+
+
+def test_search_goes_on_without_sound(monkeypatch):
+    button = types.SimpleNamespace(on=True, muted=True)
+    beeper = types.SimpleNamespace(interval_ms=None)
+    heard = []
+
+    def ping_rssi(uart, n):
+        heard.append((beeper.interval_ms, find.web.status["dbm"]))
+        button.on = n < 2
+        return -25
+
+    monkeypatch.setattr(find, "ping_rssi", ping_rssi)
+    find.search(None, beeper, button)
+    assert heard[1] == (None, -25)
 
 
 def test_run_waits_for_a_click_and_stops_the_timers(monkeypatch, pin, pwm, timers, capsys):
@@ -87,6 +107,7 @@ def test_run_waits_for_a_click_and_stops_the_timers(monkeypatch, pin, pwm, timer
             timers[-1].callback(None)
 
     monkeypatch.setattr(find, "search", search)
+    monkeypatch.setattr(find.web, "start", lambda: None)
     monkeypatch.setattr(find.time, "sleep_ms", click_while_waiting)
     with pytest.raises(Stop):
         find.run()

@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker sonar</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; padding: 16px; display: flex;
+         flex-direction: column; align-items: center; justify-content: space-between;
+         font-family: system-ui, sans-serif; text-align: center; }
+  main { margin: auto; }
+  canvas { display: block; margin: auto; width: min(88vw, 54vh); height: min(88vw, 54vh); }
+  #trend { margin-top: 16px; font-size: 30px; font-weight: 600; min-height: 38px; }
+  #signal { font-size: 17px; min-height: 24px; }
+  nav { display: grid; grid-template-columns: repeat(4, auto); gap: 8px; width: 100%; max-width: 420px; }
+  button { min-height: 44px; border: 2px solid currentColor; border-radius: 10px; background: none;
+           color: inherit; font: inherit; font-size: 13px; padding: 0; }
+  button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="sonar" width="900" height="900"></canvas>
+  <div id="trend">Connecting</div>
+  <div id="signal"></div>
+</main>
+<nav id="designs" aria-label="Design"></nav>
+<script>
+const NEAR_DBM = -25, FAR_DBM = -95;  // the same limits as the beeps in find.py
+const TREND_MS = 3000, TREND_DB = 3;  // a smaller change is noise
+const CENTER = 150, EDGE = 140, TURN = 2 * Math.PI;
+const pen = document.getElementById("sonar").getContext("2d");
+pen.scale(3, 3);
+
+let history = [];   // the readings of the last 3 s
+let target = null;  // 0 is far, 1 is near, null is no signal
+let near = null;    // follows target smoothly
+let beat = 0, lastFrame = 0, design;
+
+const closeness = dbm => Math.min(1, Math.max(0, (dbm - FAR_DBM) / (NEAR_DBM - FAR_DBM)));
+const ringRadius = () => 16 + (1 - near) * (EDGE - 16);
+
+function line(points, color, width) {
+  pen.beginPath();
+  points.forEach(([x, y]) => pen.lineTo(x, y));
+  pen.strokeStyle = color;
+  pen.lineWidth = width;
+  pen.stroke();
+}
+
+function mix(from, to, part) {
+  return `rgb(${from.map((value, i) => Math.round(value + (to[i] - value) * part))})`;
+}
+
+function ring(radius, color, width = 1, from = 0, to = TURN) {
+  pen.beginPath();
+  pen.arc(CENTER, CENTER, radius, from, to);
+  pen.strokeStyle = color;
+  pen.lineWidth = width;
+  pen.stroke();
+}
+
+function disc(x, y, radius, color) {
+  pen.beginPath();
+  pen.arc(x, y, radius, 0, TURN);
+  pen.fillStyle = color;
+  pen.fill();
+}
+
+function write(words, x, y, size, color) {
+  pen.font = `600 ${size}px system-ui, sans-serif`;
+  pen.textAlign = "center";
+  pen.fillStyle = color;
+  pen.fillText(words, x, y);
+}
+
+function drawRings(ms) {
+  for (let i = 1; i <= 4; i++) ring(EDGE * i / 4, "#1d5138");
+  if (near !== null) {
+    const wave = ms % 2000 / 2000;
+    ring(EDGE * wave, `rgba(70, 220, 140, ${0.5 * (1 - wave)})`, 2);
+    ring(ringRadius(), "#5dffa5", 7);
+  }
+  disc(CENTER, CENTER, 4, "#e9fff2");
+}
+
+// The sweep only decorates: the radio does not know the direction.
+function drawSubmarine(ms) {
+  disc(CENTER, CENTER, EDGE + 9, "#2b3327");
+  disc(CENTER, CENTER, EDGE, "#06200e");
+  for (let i = 1; i <= 3; i++) ring(EDGE * i / 4, "#1c5a2c");
+  line([[CENTER - EDGE, CENTER], [CENTER + EDGE, CENTER]], "#1c5a2c", 1);
+  line([[CENTER, CENTER - EDGE], [CENTER, CENTER + EDGE]], "#1c5a2c", 1);
+  const sweep = ms % 2600 / 2600 * TURN;
+  for (let i = 0; i < 60; i++) {
+    const angle = sweep - i * 0.1;
+    if (i < 14) {
+      pen.beginPath();
+      pen.moveTo(CENTER, CENTER);
+      pen.arc(CENTER, CENTER, EDGE, angle - 0.11, angle);
+      pen.fillStyle = `rgba(110, 255, 130, ${0.3 * (1 - i / 14)})`;
+      pen.fill();
+    }
+    const glow = (1 - i / 60) ** 2;
+    if (near !== null) {
+      ring(ringRadius(), `rgba(190, 255, 170, ${0.12 + 0.88 * glow})`, 8, angle - 0.11, angle);
+    }
+  }
+}
+
+function drawThermometer() {
+  const glass = "#c9d3d8", top = 30, bottom = 232, x = 105;
+  pen.lineCap = "round";
+  line([[x, top], [x, bottom]], glass, 46);
+  disc(x, 250, 40, glass);
+  line([[x, top], [x, bottom]], "#ffffff", 32);
+  disc(x, 250, 33, "#ffffff");
+  if (near !== null) {
+    const color = mix([30, 110, 200], [220, 45, 30], near);
+    line([[x, bottom], [x, 200 - near * 165]], color, 20);
+    disc(x, 250, 27, color);
+    write(near < 0.5 ? "COLD" : "HOT", 222, 165, 44, color);
+  }
+  pen.lineCap = "butt";
+  for (let i = 0; i <= 10; i++) line([[134, 200 - i * 16.5], [i % 5 ? 142 : 150, 200 - i * 16.5]], "#22303a", 2);
+}
+
+function drawNeedle() {
+  const y = 205, angle = value => Math.PI * (1.1 + 0.8 * value);
+  const at = (radius, a) => [CENTER + radius * Math.cos(a), y + radius * Math.sin(a)];
+  for (let i = 0; i <= 20; i++) {
+    const a = angle(i / 20);
+    line([at(i % 5 ? 120 : 110, a), at(130, a)], i > 14 ? "#c8321e" : "#2b2a26", i % 5 ? 2 : 4);
+  }
+  if (near !== null) line([[CENTER, y], at(115, angle(near))], "#c8321e", 5);
+  disc(CENTER, y, 13, "#2b2a26");
+  write("Far", 32, 215, 16, "#2b2a26");
+  write("Near", 268, 215, 16, "#2b2a26");
+}
+
+function drawParking() {
+  const colors = ["#35c46a", "#35c46a", "#9fd13a", "#f3cf2e", "#f59a23", "#ee5a24", "#e62020"];
+  const lit = near === null ? 0 : Math.ceil(near * 7);
+  for (let i = 0; i < 7; i++) {
+    const flashedOff = i === lit - 1 && beat > 0.5;
+    pen.beginPath();
+    pen.arc(CENTER, 300, 265 - i * 29, Math.PI * 1.32, Math.PI * 1.68);
+    pen.strokeStyle = i < lit && !flashedOff ? colors[i] : "#2b3136";
+    pen.lineWidth = 19;
+    pen.stroke();
+  }
+  pen.fillStyle = "#e8edf0";
+  pen.fillRect(108, 262, 84, 34);
+  pen.fillRect(118, 250, 64, 20);
+  pen.fillStyle = "#15181b";
+  pen.fillRect(124, 256, 52, 14);
+  pen.fillStyle = "#e62020";
+  pen.fillRect(112, 280, 15, 7);
+  pen.fillRect(173, 280, 15, 7);
+}
+
+const DAY = [116, 178, 222], NIGHT = [14, 12, 38];
+
+function eclipseColors() {
+  if (near === null) return { paper: mix(DAY, NIGHT, 0), ink: "#10283c" };
+  return { paper: mix(DAY, NIGHT, near), ink: near > 0.45 ? "#fff3d6" : "#10283c" };
+}
+
+function drawEclipse(ms) {
+  if (near > 0.7) {
+    const force = (near - 0.7) / 0.3;
+    for (const [x, y] of [[30, 50], [262, 36], [280, 240], [24, 262], [84, 14]]) {
+      disc(x, y, 1.8, `rgba(255, 255, 255, ${force})`);
+    }
+    for (let i = 0; i < 24; i++) {
+      const angle = i * TURN / 24 + ms / 9000, end = 74 + (i % 3) * 16 * force;
+      const at = radius => [CENTER + radius * Math.cos(angle), CENTER + radius * Math.sin(angle)];
+      line([at(62), at(end)], `rgba(255, 236, 180, ${0.8 * force})`, 4);
+    }
+  }
+  disc(CENTER, CENTER, 64, "#ffd34d");
+  if (near === null) return;
+  const away = (1 - near) * 88;
+  disc(CENTER - away, CENTER - away * 0.8, 60, near > 0.45 ? "#171430" : mix(DAY, [60, 90, 130], 0.55));
+}
+
+// The diamond closes as the signal grows: it does not show the direction.
+function drawFighter() {
+  const green = "#7dff8a", x = 175;
+  for (const offset of [-104, -52, 52, 104]) {
+    line([[x - 68, CENTER + offset], [x - 34, CENTER + offset]], green, 2);
+    line([[x + 34, CENTER + offset], [x + 68, CENTER + offset]], green, 2);
+  }
+  if (near === null) return;
+  const level = FAR_DBM + near * (NEAR_DBM - FAR_DBM);
+  for (let dbm = -120; dbm <= 0; dbm += 5) {
+    const y = CENTER - (dbm - level) * 6;
+    if (y < 15 || y > 285) continue;
+    line([[8, y], [dbm % 10 ? 16 : 23, y]], green, 2);
+    if (dbm % 10 === 0) write(dbm, 42, y + 5, 13, green);
+  }
+  line([[76, CENTER - 7], [64, CENTER], [76, CENTER + 7]], green, 3);
+  const locked = near > 0.9, color = locked ? "#ff6a4d" : green, size = 20 + (1 - near) * 72;
+  pen.beginPath();
+  for (const [dx, dy] of [[0, -size], [size, 0], [0, size], [-size, 0]]) pen.lineTo(x + dx, CENTER + dy);
+  pen.closePath();
+  pen.strokeStyle = color;
+  pen.lineWidth = locked ? 5 : 3;
+  pen.stroke();
+  disc(x, CENTER, 4, color);
+  if (locked) write("LOCKED", x, CENTER + 85, 22, color);
+}
+
+function polygon(points, color) {
+  pen.beginPath();
+  points.forEach(([x, y]) => pen.lineTo(x, y));
+  pen.fillStyle = color;
+  pen.fill();
+}
+
+function drawPlane(x, y, tilt, wheelsOut) {
+  pen.save();
+  pen.translate(x, y);
+  pen.rotate(tilt);
+  if (wheelsOut) {
+    for (const dx of [-8, 31]) {
+      line([[dx, 6], [dx, 17]], "#5b6870", 3);
+      disc(dx, 18, 4.5, "#1f2a30");
+    }
+  }
+  polygon([[-45, -5], [-57, -31], [-43, -31], [-25, -7]], "#e2472f");
+  pen.beginPath();
+  pen.moveTo(-50, -7);
+  pen.lineTo(30, -9);
+  pen.quadraticCurveTo(52, -6, 55, 3);
+  pen.quadraticCurveTo(46, 10, 28, 10);
+  pen.lineTo(-26, 9);
+  pen.quadraticCurveTo(-44, 5, -50, -7);
+  pen.fillStyle = "#ffffff";
+  pen.fill();
+  for (let i = 0; i < 7; i++) disc(-25 + i * 9, -2, 2.2, "#24506b");
+  polygon([[36, -6], [46, -4], [48, 0], [36, 0]], "#24506b");
+  polygon([[10, 3], [-24, 19], [-13, 20], [25, 4]], "#9fb0ba");
+  pen.restore();
+}
+
+function drawLanding(ms) {
+  for (const [middle, y, size] of [[45, 150, 0.8], [200, 40, 1.2], [185, 165, 0.9]]) {
+    const x = middle + 22 * Math.sin(ms / 5000 * size);
+    for (const [dx, dy, radius] of [[0, 0, 13], [16, -6, 17], [34, 0, 12]]) {
+      disc(x + dx * size, y + dy * size, radius * size, "#e9f7fb");
+    }
+  }
+  polygon([[262, 192], [272, 192], [275, 252], [259, 252]], "#e8e2d4");
+  polygon([[252, 176], [282, 176], [277, 193], [257, 193]], "#24506b");
+  pen.lineCap = "round";
+  line([[10, 266], [290, 266]], "#4f8a5b", 20);
+  pen.lineCap = "butt";
+  line([[24, 259], [276, 259]], "#3a3f45", 8);
+  for (let x = 36; x < 270; x += 24) line([[x, 259], [x + 12, 259]], "#ffffff", 2);
+  if (near === null) return;
+  // It touches the runway at the same signal that locks the fighter, and then rolls.
+  const flown = Math.min(1, near / 0.9), rolled = Math.max(0, near - 0.9) / 0.1;
+  const x = 62 + flown * 78 + rolled * 45, y = 45 + flown * 188;
+  if (flown < 1) {
+    pen.setLineDash([6, 7]);
+    line([[x, y], [140, 233]], "#e2472f", 2);
+    pen.setLineDash([]);
+  } else {
+    write("LANDED", CENTER, 120, 34, "#12303f");
+  }
+  drawPlane(x, y, 0.16 * (1 - flown), near > 0.5);
+}
+
+const DESIGNS = {
+  Rings: { draw: drawRings, paper: "#03110b", ink: "#b9f5d0" },
+  Submarine: { draw: drawSubmarine, paper: "#0b0f0a", ink: "#b8ff9e" },
+  Thermometer: { draw: drawThermometer, paper: "#f4efe4", ink: "#22303a" },
+  Needle: { draw: drawNeedle, paper: "#ece6d8", ink: "#2b2a26" },
+  Parking: { draw: drawParking, paper: "#15181b", ink: "#f2f5f6" },
+  Eclipse: { draw: drawEclipse, paper: "#74b2de", ink: "#10283c", colors: eclipseColors },
+  Fighter: { draw: drawFighter, paper: "#1d3346", ink: "#7dff8a" },
+  Landing: { draw: drawLanding, paper: "#9ad4ee", ink: "#12303f" },
+};
+
+function paintPage({ paper, ink }) {
+  const style = document.documentElement.style;
+  style.setProperty("--paper", paper);
+  style.setProperty("--ink", ink);
+  document.body.style.background = paper;
+  document.body.style.color = ink;
+}
+
+function choose(name) {
+  design = DESIGNS[name] ? name : "Rings";
+  paintPage(DESIGNS[design]);
+  for (const button of document.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", button.textContent === design);
+  }
+  try { localStorage.setItem("design", design); } catch { /* the phone will not remember it */ }
+}
+
+function savedDesign() {
+  try { return localStorage.getItem("design"); } catch { return null; }
+}
+
+function trend(dbm) {
+  const change = dbm - history[0].dbm;
+  if (change >= TREND_DB) return "Getting closer";
+  if (change <= -TREND_DB) return "Moving away";
+  return "No clear change";
+}
+
+function show(title, detail) {
+  document.getElementById("trend").textContent = title;
+  document.getElementById("signal").textContent = detail;
+}
+
+function showNothing(title, detail) {
+  history = [];
+  target = near = null;
+  show(title, detail);
+}
+
+function update({ searching, dbm }) {
+  if (!searching) return showNothing("Search is off", "Click the button on the receiver");
+  if (dbm === null) return showNothing("No signal", "Walk around to find it");
+  const now = Date.now();
+  history.push({ time: now, dbm });
+  history = history.filter(reading => now - reading.time <= TREND_MS);
+  target = closeness(dbm);
+  near = near ?? target;
+  show(trend(dbm), `Signal ${dbm.toFixed(0)} dBm`);
+}
+
+async function poll() {
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 3000);
+  try {
+    update(await (await fetch("/status", { signal: abort.signal })).json());
+  } catch {
+    showNothing("Receiver not found", "Check the Tracker Wi-Fi");
+  }
+  clearTimeout(timeout);
+  setTimeout(poll, 500);
+}
+
+function drawFrame(ms) {
+  const step = Math.min(100, ms - lastFrame);
+  lastFrame = ms;
+  if (near !== null) {
+    near += (target - near) * Math.min(1, step / 200);
+    beat = (beat + step / (1500 - 1400 * near)) % 1;  // the same rhythm as the beeps
+  }
+  pen.clearRect(0, 0, 300, 300);
+  DESIGNS[design].draw(ms);
+  if (DESIGNS[design].colors) paintPage(DESIGNS[design].colors());
+  requestAnimationFrame(drawFrame);
+}
+
+for (const name of Object.keys(DESIGNS)) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = name;
+  button.addEventListener("click", () => choose(name));
+  document.getElementById("designs").append(button);
+}
+choose(savedDesign());
+poll();
+requestAnimationFrame(drawFrame);
+</script>
+</body>
+</html>

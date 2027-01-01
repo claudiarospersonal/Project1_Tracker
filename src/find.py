@@ -1,9 +1,10 @@
-"""Beep faster as the tracker gets closer. The button starts and stops the search."""
+"""Beep faster and show a sonar as the tracker gets closer. The button starts and stops the search."""
 
 import time
 
 import led
 import lora
+import web
 from beeper import Beeper
 from button import Button
 
@@ -51,24 +52,30 @@ def search(uart, beeper, button):
     beeper.interval_ms = SLOWEST_MS  # beep now, to confirm the click
     readings = []
     n = 0
+    web.status["searching"] = True
     while button.on:
         start = time.ticks_ms()
         n = n % 99 + 1  # two digits at most, to keep the message short
         dbm = ping_rssi(uart, n)
         readings = (readings + [dbm])[-READINGS:]
         mean = mean_heard(readings)
-        beeper.interval_ms = None if mean is None else beep_interval(mean)
+        silent = mean is None or button.muted
+        beeper.interval_ms = None if silent else beep_interval(mean)
+        web.status["dbm"] = mean
         if mean is None:
             print("No signal")
         else:
-            print(f"RSSI {dbm} dBm, mean {mean:.1f}, a beep every {beeper.interval_ms} ms")
+            sound = "sound off" if button.muted else f"a beep every {beeper.interval_ms} ms"
+            print(f"RSSI {dbm} dBm, mean {mean:.1f}, {sound}")
         time.sleep_ms(max(0, PERIOD_MS - time.ticks_diff(time.ticks_ms(), start)))
     beeper.interval_ms = None
+    web.status.update(searching=False, dbm=None)
 
 
 def run():
     uart = lora.connect(spreading_factor=7)
     led.start_flashing()  # the LoRa is ready
+    web.start()
     beeper = Beeper()
     button = Button()
     try:
@@ -76,7 +83,7 @@ def run():
             print("Click the button to start")
             while not button.on:
                 time.sleep_ms(20)
-            print("Searching, double-click to stop")
+            print("Searching. Two clicks stop it, three turn the sound off or on")
             search(uart, beeper, button)
     finally:
         button.stop()

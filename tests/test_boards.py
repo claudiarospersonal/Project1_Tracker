@@ -26,7 +26,7 @@ def test_install_copies_the_code_and_starts_the_module():
     command = boards.install_command("COM5", "find")
     assert command[1:5] == ["-m", "mpremote", "connect", "COM5"]
     copied = command[command.index("cp") + 1 : command.index(":")]
-    assert {"autostart.py", "find.py", "lora.py"} <= {Path(path).name for path in copied}
+    assert {"autostart.py", "find.py", "lora.py", "page.html"} <= {Path(path).name for path in copied}
     assert command[-1] == "reset"
 
 

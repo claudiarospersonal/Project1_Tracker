@@ -25,7 +25,7 @@ def mpremote(port, *args):
 
 def install_command(port, module):
     """Return the command that saves src/ on a board and makes it run a module at power-on."""
-    files = [str(path) for path in sorted(SRC.glob("*.py"))]
+    files = [str(path) for path in sorted(SRC.glob("*.*"))]
     startup = f"import autostart, {module}; autostart.run({module})"
     save = f"with open('main.py', 'w') as file: file.write('{startup}')"
     return mpremote(port, "cp", *files, ":", "+", "exec", save, "+", "reset")

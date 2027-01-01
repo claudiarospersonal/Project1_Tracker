@@ -100,6 +100,25 @@ sys.modules["machine"] = types.SimpleNamespace(
 )
 
 
+class FakeWLAN:
+    """The Wi-Fi of the board."""
+
+    def __init__(self, interface):
+        FakeWLAN.created = self
+
+    def active(self, on):
+        self.on = on
+
+    def config(self, **settings):
+        self.settings = settings
+
+    def ifconfig(self, addresses):
+        self.addresses = addresses
+
+
+sys.modules["network"] = types.SimpleNamespace(WLAN=FakeWLAN, AP_IF=1)
+
+
 @pytest.fixture(autouse=True)
 def fake_time(monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda s: None)
